@@ -1,0 +1,1262 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MRPS-IoT · Evaluación de dispositivos</title>
+  <link rel="stylesheet" href="/assets/dashboard.css?v={{ asset_rev }}">
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<header><div class="shell">
+  <h1>MRPS-IoT</h1>
+  <p>Comprueba de un vistazo qué les pasaría a tus dispositivos si el fabricante deja de darles soporte.</p>
+</div></header>
+<main id="main" class="shell" tabindex="-1">
+<section class="card home" aria-labelledby="inventory">
+  <div class="section-head">
+    <h2 id="inventory">Mis dispositivos</h2>
+    <div class="toolbar">
+      <button class="primary" id="scan" type="button">Buscar en mi red</button>
+      <button id="add-toggle" type="button" aria-expanded="false" aria-controls="add-form">Añadir a mano</button>
+      <button id="home-alerts" type="button">Alertas <span id="home-alerts-count" class="badge"></span></button>
+    </div>
+  </div>
+  <form id="add-form" class="add-form" hidden>
+    <div class="form-grid">
+      <label>Fabricante<input id="manufacturer" required></label>
+      <label>Modelo<input id="model" required></label>
+      <label>IP (opcional)<input id="ip"></label>
+    </div>
+    <button id="add" class="primary" type="submit">Añadir dispositivo</button>
+  </form>
+  <p id="scanStatus" class="status muted" role="status"></p>
+  <p id="devices-empty" class="empty">Pulsa «Buscar en mi red» para ver tus dispositivos.</p>
+  <div id="device-cards" class="device-grid"></div>
+  <ul class="legend" aria-label="Leyenda de colores">
+    <li><span class="dot afectada"></span>Afectada</li><li><span class="dot parcial"></span>Afectada en parte</li>
+    <li><span class="dot bien"></span>Sin problemas</li><li><span class="dot sin_datos"></span>Sin información</li>
+  </ul>
+</section>
+<section class="card sheet" id="device-sheet" aria-labelledby="sheet-title" hidden>
+  <div class="sheet-head">
+    <div>
+      <h2 id="sheet-title" tabindex="-1"></h2>
+      <p id="sheet-sub" class="muted"></p>
+    </div>
+    <span id="sheet-support" class="pill"></span>
+  </div>
+  <p id="sheet-verdict" class="verdict"></p>
+  <p id="sheet-note" class="notice" hidden></p>
+  <div id="sheet-affected" class="affected-grid"></div>
+  <div id="sheet-rest" class="rest"></div>
+  <div class="actions"><button id="sheet-details" type="button">Ver el estudio detallado</button></div>
+</section>
+<details id="advanced" class="advanced-tools">
+<summary>Opciones avanzadas: estudio, soporte y alertas, evaluación del agente</summary>
+<section class="advanced-group" aria-labelledby="group-1">
+<h2 id="group-1" class="group-heading">1 · Estudio del dispositivo</h2>
+<p class="group-hint">El dispositivo que elijas en «Mis dispositivos»: qué hace, sus criterios, su puntuación y las propuestas de Claude.</p>
+<section class="card" aria-labelledby="evaluation-title">
+  <h2 id="evaluation-title" tabindex="-1">Estudio detallado del dispositivo</h2>
+  <p id="result" class="status muted" role="status">Selecciona un dispositivo en «Mis dispositivos».</p>
+  <label class="device-select" hidden>Dispositivo <select id="deviceId"></select></label>
+  <div id="study-heading" class="study-heading" hidden>
+    <div><h3 id="study-device"></h3><p id="study-summary"></p></div>
+    <strong id="study-count"></strong>
+  </div>
+<section id="functional-study" aria-labelledby="functions-title" hidden>
+  <div class="section-head"><h3 id="functions-title">Qué hace este dispositivo</h3>
+    <button type="button" id="refresh-study">Volver a investigar</button>
+  </div>
+  <p id="research-status" role="status"></p>
+  <div class="function-groups" id="functional-groups" hidden>
+    <div><h4>Funciones principales</h4><ul id="functions-principal"></ul></div>
+    <div><h4>Funciones secundarias</h4><ul id="functions-secundaria"></ul></div>
+  </div>
+</section>
+<section id="study-findings" class="study-findings" aria-labelledby="findings-title" hidden>
+  <h3 id="findings-title">Qué requiere tu atención</h3>
+  <p id="internet-finding"></p>
+  <p id="findings-empty"></p>
+  <ul id="study-alarms"></ul>
+</section>
+<section class="framework-inline" aria-labelledby="framework-title">
+  <div class="section-head"><h3 id="framework-title">Marco de evaluación</h3><span class="framework-count">5 dimensiones · 4 criterios por dimensión · 20 en total</span></div>
+
+  <div class="framework-table" role="region" tabindex="0" aria-label="Dimensiones y criterios de evaluación">
+    <table>
+      <thead><tr><th scope="col">Dimensión y criterio</th><th scope="col">Qué se evalúa</th><th scope="col">Resultado</th><th scope="col">Evidencia</th></tr></thead>
+      {% for dimension, codes in dimensions.values() %}
+      <tbody>
+        <tr class="framework-group"><th scope="rowgroup" colspan="4">{{ dimension }}</th></tr>
+        {% for code in codes %}
+        {% set item = criteria[code] %}
+        <tr>
+          <th scope="row"><span class="criterion-code">{{ code }}</span>{{ item.name }}</th>
+          <td>{{ item.definition }}
+            <details><summary>Niveles y evidencia de {{ code }}</summary>
+              <ol start="0">{% for level in item.levels %}<li>{{ level }}</li>{% endfor %}</ol>
+              <p><strong>Evidencia orientativa</strong> {{ item.evidence }}</p>
+            </details>
+          </td>
+          <td><span class="study-status" data-criterion="{{ code }}">—</span></td>
+          <td id="study-source-{{ code }}">—</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+  <details id="evaluation-dashboard" hidden>
+    <summary>Ver puntuación y cobertura</summary>
+    <div class="metric-grid">
+      <div class="metric">Puntuación <strong id="score"></strong><p id="score-label"></p></div>
+      <div class="metric">Cobertura <strong id="coverage"></strong>
+        <progress id="coverage-bar" max="100" aria-label="Cobertura global"></progress>
+        <p id="coverage-count"></p>
+      </div>
+    </div>
+    <p id="provisional" class="notice" hidden>Resultado orientativo. La categoría global requiere al menos un 50 % de cobertura.</p>
+    <h3 id="breakdown-title">Resultados en las cinco dimensiones</h3>
+    <div id="dimensions" class="dimension-list"></div>
+    <details><summary>Escenarios de prueba (combinan criterios del marco)</summary><div id="scenarios" class="scenarios"></div></details>
+  </details>
+  <details id="evidence-panel" hidden>
+    <summary>Registrar evidencia</summary>
+    <form id="evaluation-form" class="form-grid">
+      <label class="wide">Criterio <select id="criterion" required aria-describedby="criterion-definition criterion-evidence"></select></label>
+      <div class="wide"><p id="criterion-definition"></p><p id="criterion-evidence" class="muted"></p></div>
+      <label class="wide">Nivel <select id="value" required aria-describedby="level-description"></select></label>
+      <p id="level-description" class="wide hint"></p>
+      <label>Fuente <input id="evidence-source" placeholder="URL o referencia de la prueba"></label>
+      <label>Observación (opcional) <textarea id="evidence-note" rows="2" placeholder="Escenario, versión y resultado"></textarea></label>
+      <div class="wide"><button class="primary" id="save-evidence">Guardar evidencia</button></div>
+    </form>
+  </details>
+</section>
+<section class="card" aria-labelledby="agent-title">
+  <h2 id="agent-title">Propuestas de Claude: revisión</h2>
+  <p class="muted">Estas son las propuestas del último estudio de Claude para el dispositivo seleccionado. Revisa cada una y acepta solo las que estén bien respaldadas.</p>
+  <p><strong>Claude</strong> · {{ "Clave configurada" if claude_configured else "Falta configurar la clave" }}.
+    {% if not claude_configured %}Copia <code>.env.example</code> a <code>.env</code>, añade <code>ANTHROPIC_API_KEY</code>
+    y reinicia la aplicación. Activa la búsqueda web en la consola de Anthropic.{% endif %}</p>
+
+  <button type="button" id="agent-support-date">Usar su fecha de fin de soporte en el seguimiento</button>
+  <p id="agent-status" role="status"></p>
+  <pre id="agent-specs">Sin análisis.</pre>
+  <p class="hint">Revisión humana: <strong>Aceptar</strong> guarda el nivel de la columna «Final» como evidencia y cuenta en la puntuación; <strong>Rechazar</strong> lo descarta. «Fuente verificada» solo indica que la URL salió de la búsqueda: abre la fuente y comprueba que respalda el nivel antes de aceptarlo. La falta de información es NE, nunca 0.</p>
+  <div class="table-scroll" role="region" tabindex="0" aria-label="Propuestas de Claude"><table>
+    <thead><tr><th>Criterio</th><th>Propuesto</th><th>Final</th><th>Fuente verificada</th><th>Fuente</th><th>Justificación</th><th>Estado</th><th>Acción</th></tr></thead>
+    <tbody id="agent-proposals"></tbody>
+  </table></div>
+</section>
+</section>
+<section class="advanced-group" aria-labelledby="group-2">
+<h2 id="group-2" class="group-heading">2 · Soporte y alertas</h2>
+<p class="group-hint">Fechas de fin de soporte, avisos y correo.</p>
+<section class="card" aria-labelledby="support-title">
+  <h2 id="support-title">Seguimiento del fin de soporte</h2>
+  <p>El panel avisa cuando quedan 90 días o menos y registra el fin de soporte una vez pasada la fecha.</p>
+  <button type="button" id="support-review">Revisar ahora</button>
+  <form id="support-form" class="form-grid">
+    <label>Dispositivo <select id="support-device" required></select></label>
+    <label>Fecha de fin de soporte <input id="support-date" type="date"></label>
+    <label>Fuente <input id="support-source" required maxlength="1000" placeholder="URL oficial o referencia"></label>
+    <button>Guardar evidencia de soporte</button>
+    <button type="button" id="support-official">Consultar fuente oficial</button>
+  </form>
+  <p class="muted">Una consulta oficial correcta activa su revisión diaria. Guardar evidencia manual desactiva esa revisión. Si la fuente no indica una fecha, deja el campo vacío.</p>
+  <p id="support-message" role="status"></p>
+  <div class="table-scroll" role="region" tabindex="0" aria-label="Registros de soporte"><table>
+    <thead><tr><th>Dispositivo</th><th>Estado</th><th>Fin de soporte</th><th>Fuente</th><th>Registro de evidencia</th></tr></thead>
+    <tbody id="support-records"></tbody>
+  </table></div>
+  <details>
+    <summary>Historial de estados y cambios</summary>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Historial de soporte"><table>
+      <thead><tr><th>Dispositivo</th><th>Estado</th><th>Fin de soporte</th><th>Fuente</th><th>Registrado (UTC)</th></tr></thead>
+      <tbody id="support-events"></tbody>
+    </table></div>
+  </details>
+</section>
+<section class="card" id="alerts-panel" aria-labelledby="alerts-title">
+  <h2 id="alerts-title" tabindex="-1">Alertas de obsolescencia <span id="alerts-unread" class="badge"></span></h2>
+  <p class="muted">Avisos de fin de soporte próximo o finalizado, cambios en la fecha publicada y vulnerabilidades nuevas en la NVD. La aplicación las revisa sola cada hora mientras está abierta.</p>
+  <p class="hint" id="email-state">Correo: {{ "configurado; las alertas nuevas se envían en un correo de resumen" if email_configured else "sin configurar. Para recibir las alertas por correo, rellena las variables MRPS_SMTP_* y MRPS_ALERT_EMAIL_TO del archivo .env y reinicia la aplicación" }}.</p>
+  <button type="button" id="alerts-check">Revisar ahora</button>
+  <button type="button" id="alerts-read">Marcar todas como leídas</button>
+  <button type="button" id="alerts-test-email"{{ "" if email_configured else " disabled" }}>Enviar correo de prueba</button>
+  <p id="alerts-message" role="status"></p>
+  <div class="table-scroll" role="region" tabindex="0" aria-label="Alertas de obsolescencia"><table>
+    <thead><tr><th>Fecha (UTC)</th><th>Tipo</th><th>Alerta</th><th>Fuente</th><th>Correo</th><th></th></tr></thead>
+    <tbody id="alerts-list"></tbody>
+  </table></div>
+</section>
+</section>
+<section class="advanced-group" aria-labelledby="group-3">
+<h2 id="group-3" class="group-heading">3 · Evaluación del agente (capítulo 7)</h2>
+<p class="group-hint">Tu valoración de los veinte dispositivos de referencia y su comparación con Claude.</p>
+<section class="card" aria-labelledby="reference-title">
+  <h2 id="reference-title">Evaluación de referencia del agente</h2>
+  <p class="muted">Registra aquí tu propia valoración de un modelo para medir después cuánto coincide Claude contigo. Estos niveles no puntúan en el marco. Para que la comparación sea justa, valora cada dispositivo antes de seleccionarlo en «Mis dispositivos», porque al hacerlo se lanza su estudio.</p>
+  <details id="reference-details">
+    <summary>Registrar mi evaluación y calcular el acuerdo</summary>
+    <form id="reference-add" class="form-grid">
+      <label>Fabricante<input id="reference-manufacturer" required></label>
+      <label>Modelo<input id="reference-model" required></label>
+      <div class="wide"><button type="submit">Añadir modelo sin lanzar el estudio</button></div>
+    </form>
+    <form id="reference-form" class="form-grid">
+      <label class="wide">Dispositivo <select id="reference-device" required></select></label>
+      <p id="reference-blind" class="wide hint"></p>
+      <label class="wide">Criterio <select id="reference-criterion" required></select></label>
+      <p id="reference-definition" class="wide hint"></p>
+      <label class="wide">Nivel <select id="reference-value" required></select></label>
+      <p id="reference-level" class="wide hint"></p>
+      <label>Fuente <input id="reference-source" maxlength="1000" placeholder="URL o referencia de la prueba"></label>
+      <label>Observación (opcional) <textarea id="reference-note" rows="2" maxlength="2000"></textarea></label>
+      <div class="wide"><button class="primary" type="submit">Guardar nivel de referencia</button></div>
+    </form>
+    <p id="reference-status" role="status"></p>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Niveles de referencia del dispositivo"><table>
+      <thead><tr><th>Criterio</th><th>Nivel</th><th>Fuente</th><th>Antes del agente</th></tr></thead>
+      <tbody id="reference-levels"></tbody>
+    </table></div>
+    <div class="actions">
+      <button type="button" id="reference-study" class="primary" disabled>Analizar con Claude</button>
+      <span id="reference-study-hint" class="hint">Se activa cuando hayas valorado los 20 criterios.</span>
+    </div>
+    <div class="actions">
+      <button type="button" id="reference-compare">Calcular acuerdo con Claude</button>
+      <label style="display:inline-flex;align-items:center;gap:.5rem"><input type="checkbox" id="reference-blind-only" style="width:auto;min-height:0"> Solo niveles registrados antes del agente</label>
+    </div>
+    <dl id="reference-metrics" hidden></dl>
+    <div id="reference-tables" hidden>
+      <h3>Acuerdo exacto por criterio</h3>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Acuerdo por criterio"><table>
+        <thead><tr><th>Criterio</th><th>Coincidencias</th><th>Comparados</th></tr></thead>
+        <tbody id="reference-per-criterion"></tbody>
+      </table></div>
+      <h3>Desacuerdos</h3>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Desacuerdos con el agente"><table>
+        <thead><tr><th>Dispositivo</th><th>Criterio</th><th>Mi nivel</th><th>Claude</th><th>Fuente de Claude</th></tr></thead>
+        <tbody id="reference-disagreements"></tbody>
+      </table></div>
+    </div>
+  </details>
+</section>
+</section>
+<section class="advanced-group" aria-labelledby="group-4">
+<h2 id="group-4" class="group-heading">4 · Datos de red</h2>
+<p class="group-hint">Qué anunció cada equipo en la red y con qué confianza se identificó.</p>
+<section class="card" aria-labelledby="network-title">
+  <h2 id="network-title">Datos de identificación de la red</h2>
+  <p class="hint">La confianza indica si la aplicación pudo identificar el equipo. Su estado de soporte se muestra por separado.</p>
+  <details id="identification-details">
+    <summary>Ver los datos de identificación</summary>
+    <div class="table-scroll" role="region" aria-label="Datos de identificación" tabindex="0">
+      <table><thead><tr><th>ID</th><th>IP</th><th>Fabricante</th><th>Modelo</th><th>Fuente</th><th>Confianza de identificación</th></tr></thead><tbody id="devices"></tbody></table>
+    </div>
+  </details>
+</section>
+</section>
+</details>
+</main>
+<script>
+// Lógica del panel de MRPS-IoT Agent (JavaScript sin dependencias externas).
+// Orden del código: 1) selección de dispositivo y vista rápida; 2) estudio detallado y marco;
+// 3) seguimiento del soporte; 4) agente de IA (Claude) y revisión humana; 5) alertas, correo y
+// revisiones programadas; 6) evaluación de referencia; 7) tarjetas y ficha de «Mis dispositivos».
+// Todos los datos se piden a la API del servidor (/api/...); el texto externo se inserta con
+// textContent para no ejecutar contenido de las páginas web consultadas.
+const $=id=>document.getElementById(id);
+let evaluationRevision = 0;
+let selectedDeviceId = '';
+let selectionRevision = 0;
+let currentStudy = null;
+const deviceNames = new Map();
+let scannedDevices = [];
+let manualDevice = null;
+// Casos del capítulo 5 cargados como ejemplo: se muestran siempre, sin necesidad de buscar.
+let exampleDevices = [];
+
+// Dispositivos que se muestran en «Mis dispositivos»: los de la última búsqueda, los ejemplos y el añadido a mano.
+function visibleDevices() {
+  const devices = [...scannedDevices];
+  for (const extra of [...exampleDevices, manualDevice]) {
+    if (extra && !devices.some(device => device.id === extra.id)) devices.push(extra);
+  }
+  return devices;
+}
+const sourceLabels = {mdns:'mDNS', ssdp:'SSDP', manual:'Manual', ejemplo:'Ejemplo'};
+
+// Selecciona un dispositivo: limpia el estudio anterior, muestra su ficha y lanza (o reutiliza) su estudio.
+function selectDevice(id, focus = false) {
+  if (id !== selectedDeviceId) {
+    $('evidence-source').value = '';
+    $('evidence-note').value = '';
+    showCriterion();
+  }
+  const selection = ++selectionRevision;
+  currentStudy = null;
+  selectedDeviceId = id;
+  $('deviceId').value = id;
+  for (const button of $('device-cards').children) {
+    button.setAttribute('aria-pressed', String(button.dataset.id === id));
+  }
+  renderAgent(null);
+  $('agent-status').textContent = '';
+  $('evidence-panel').hidden = !id;
+  $('evaluation-dashboard').hidden = true;
+  $('evaluation-dashboard').open = false;
+  $('study-heading').hidden = true;
+  $('study-findings').hidden = true;
+  $('functional-study').hidden = !id;
+  $('functional-groups').hidden = true;
+  $('refresh-study').disabled = false;
+  $('research-status').textContent = '';
+  for (const cell of document.querySelectorAll('[id^="study-source-"]')) cell.textContent = '—';
+  for (const badge of document.querySelectorAll('[data-criterion]')) {
+    badge.textContent = '—';
+    badge.className = 'study-status';
+  }
+  renderSheet(id, true);
+  if (focus) $('device-sheet').scrollIntoView({behavior: 'smooth', block: 'start'});
+  if (id) {
+    $('result').textContent = 'Cargando el estudio del dispositivo…';
+    const evaluation = showEvaluation();
+    investigate(id, selection, true);
+    return evaluation;
+  } else {
+    evaluationRevision++;
+    $('result').textContent = 'Selecciona un dispositivo para ver su evaluación.';
+  }
+}
+
+// Pinta las tarjetas de «Mis dispositivos» con el estado del soporte y los cinco puntos de color.
+async function renderInventory() {
+  try {
+    const scanned = scannedDevices;
+    const devices = visibleDevices();
+    const support = await supportRequest('/api/support').catch(() => ({records: [], events: []}));
+    if (scanned !== scannedDevices) return;
+    const selector = $('deviceId');
+    const previous = selector.value;
+    deviceNames.clear();
+    renderSupport(support);
+    const statuses = new Map(support.records.map(record => [record.device_id, record.status]));
+    const cards = [];
+    const options = [new Option('Selecciona un dispositivo', '')];
+    const rows = devices.map(device => {
+      const id = String(device.id);
+      const name = [device.manufacturer, device.model].filter(Boolean).join(' ') ||
+        device.hostname || device.ip || 'Equipo sin identificar';
+      deviceNames.set(id, name);
+      const source = sourceLabels[device.source] ?? device.source;
+      let simulated = false;
+      try { simulated = JSON.parse(device.raw_identity)?.properties?.simulated === 'true'; } catch {}
+      const button = document.createElement('button');
+      button.className = 'device-card';
+      button.type = 'button';
+      button.dataset.id = id;
+      const title = document.createElement('strong');
+      title.textContent = name;
+      const detail = document.createElement('small');
+      detail.textContent = [device.ip, simulated ? 'Caso del capítulo 5' : source].filter(Boolean).join(' · ');
+      const status = document.createElement('span');
+      status.className = 'hint';
+      status.textContent = (device.confidence ?? 0) < 0.60 ? 'Confianza baja en la identificación' : 'Cargando…';
+      button.append(title, detail, status);
+      loadCard(button, id);
+      button.addEventListener('click', () => selectDevice(id, true));
+      cards.push(button);
+      options.push(new Option(`#${id} ${name}`, id));
+      const row = document.createElement('tr');
+      for (const field of [id, device.ip ?? '—', device.manufacturer ?? 'Desconocido',
+        device.model ?? 'Desconocido', source, `${Math.round((device.confidence ?? 0) * 100)}%`]) {
+        row.insertCell().textContent = field;
+      }
+      return row;
+    });
+    $('device-cards').replaceChildren(...cards);
+    $('devices').replaceChildren(...rows);
+    $('devices-empty').hidden = devices.length > 0;
+    selector.replaceChildren(...options);
+    await selectDevice(deviceNames.has(previous) ? previous : '');
+  } catch (error) {
+    $('scanStatus').textContent = `No se pudo cargar el inventario. ${error.message}`;
+  }
+}
+$('deviceId').addEventListener('change', event => selectDevice(event.target.value));
+$('scan').addEventListener('click', async () => {
+  const button = $('scan');
+  button.disabled = true;
+  $('scanStatus').textContent = 'Buscando dispositivos…';
+  scannedDevices = [];
+  renderSupport({records: [], events: []});
+  $('device-cards').replaceChildren();
+  $('devices').replaceChildren();
+  $('identification-details').hidden = true;
+  $('devices-empty').hidden = false;
+  $('devices-empty').textContent = 'Buscando dispositivos en la red…';
+  if (!manualDevice || $('deviceId').value !== String(manualDevice.id)) selectDevice('');
+  try {
+    const data = await supportRequest('/api/scan', 'POST');
+    scannedDevices = [...new Map(data.devices.map(device => [device.id, device])).values()];
+    $('devices-empty').textContent = 'Esta búsqueda no detectó dispositivos.';
+    $('scanStatus').textContent = scannedDevices.length ? `Dispositivos encontrados: ${scannedDevices.length}.`
+      : 'La búsqueda no recibió anuncios. Puedes añadir un equipo manualmente.';
+    await renderInventory();
+  } catch (error) {
+    $('devices-empty').textContent = 'Vuelve a pulsar «Buscar en mi red» para intentarlo de nuevo.';
+    $('scanStatus').textContent = `No se pudo completar la búsqueda. ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+$('add-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    const result = await supportRequest('/api/devices/manual', 'POST', {
+      manufacturer:$('manufacturer').value.trim(), model:$('model').value.trim(), ip:$('ip').value.trim() || null,
+    });
+    event.target.reset();
+    event.target.hidden = true;
+    $('add-toggle').setAttribute('aria-expanded', 'false');
+    manualDevice = result.device;
+    await renderInventory();
+    selectDevice(String(result.id), true);
+  } catch (error) { $('scanStatus').textContent = error.message; }
+});
+let rubric = [];
+
+// Muestra la definición y las evidencias admisibles del criterio elegido en «Registrar evidencia».
+function showCriterion() {
+  const criterion = rubric.find(item => item.code === $('criterion').value);
+  if (!criterion) return;
+  $('criterion-definition').textContent = criterion.definition;
+  $('criterion-evidence').textContent = criterion.evidence;
+  $('value').replaceChildren(new Option('NE · Evidencia insuficiente', 'NE'),
+    ...criterion.levels.map((_, level) => new Option(`Nivel ${level}`, level)));
+  showLevel();
+}
+
+// Carga del servidor las dimensiones y criterios del marco (Anexo A).
+async function loadFramework() {
+  try {
+    rubric = await supportRequest('/api/framework');
+    $('criterion').replaceChildren(...rubric.map(item => new Option(`${item.code} · ${item.name}`, item.code)));
+    showCriterion();
+  } catch (error) {
+    $('result').textContent = error.message;
+  }
+}
+
+// Explica el nivel elegido según la rúbrica del criterio.
+function showLevel() {
+  const criterion = rubric.find(item => item.code === $('criterion').value);
+  const value = $('value').value;
+  $('level-description').textContent = value === 'NE' ? 'Usa NE cuando falte evidencia para asignar un nivel.'
+    : criterion?.levels[Number(value)] ?? '';
+  $('evidence-source').required = value !== 'NE';
+}
+
+// Tarjeta con la puntuación y la cobertura de una dimensión o de un escenario.
+function breakdownCard(item, className, heading = item.name) {
+  const card = document.createElement('article');
+  card.className = className;
+  const title = document.createElement('h3');
+  title.textContent = heading;
+  const score = document.createElement('p');
+  score.textContent = item.score_100 === null ? 'Sin evidencia suficiente' : `${item.score_100} de 100 puntos`;
+  const coverage = document.createElement('p');
+  coverage.textContent = `${item.evaluated} de ${item.total} criterios evaluados`;
+  const bar = document.createElement('progress');
+  bar.max = item.total;
+  bar.value = item.evaluated;
+  bar.setAttribute('aria-label', `Cobertura de ${heading}`);
+  card.append(title, score, coverage, bar);
+  return card;
+}
+
+// Rellena la tabla de los 20 criterios con su resultado y su evidencia.
+function renderCriteria(result) {
+  const current = new Map((result.evidence ?? [])
+    .filter(row => row.rubric_version === result.evaluation.rubric_version)
+    .map(row => [row.criterion, row]));
+  const totals = {yes:0, partial:0, no:0, unknown:0};
+  const proposed = new Map((currentStudy?.proposals ?? [])
+    .filter(row => row.status === 'pending' && (row.value === 'NE' || row.verified || currentStudy.model === 'ficha-capitulo-5'))
+    .map(row => [row.criterion, row]));
+  for (const badge of document.querySelectorAll('[data-criterion]')) {
+    const code = badge.dataset.criterion;
+    const recorded = current.get(code);
+    const candidate = proposed.get(code);
+    const evidence = recorded && recorded.value !== 'NE' ? recorded : candidate ?? recorded;
+    const value = evidence?.value;
+    const confirmed = recorded?.value;
+    totals[confirmed === '4' ? 'yes' : confirmed === '0' ? 'no'
+      : ['1','2','3'].includes(confirmed) ? 'partial' : 'unknown']++;
+    const kind = value === '4' ? 'yes' : value === '0' ? 'no'
+      : ['1','2','3'].includes(value) ? 'partial' : 'unknown';
+    const provisional = evidence === candidate && candidate && kind !== 'unknown';
+    badge.className = `study-status study-${kind}`;
+    badge.textContent = {yes:'Cumple', no:'No cumple', partial:'Cumple en parte', unknown:'Por comprobar'}[kind]
+      + (provisional ? (currentStudy.model === 'ficha-capitulo-5' ? ' · Ficha del capítulo 5' : ' · Provisional') : '');
+    const reference = $(`study-source-${code}`);
+    const source = evidence?.source_ref ?? evidence?.source_url;
+    reference.replaceChildren(document.createTextNode(evidence?.note || evidence?.justification || '—'));
+    if (source) reference.append(document.createElement('br'), safeLink(source));
+  }
+  return totals;
+}
+
+// Lista lo que requiere atención: criterios con nivel bajo y funciones que necesitan Internet.
+function renderFindings(result) {
+  const current = (result.evidence ?? []).filter(row =>
+    row.rubric_version === result.evaluation.rubric_version);
+  const internet = current.find(row => row.criterion === 'CF1');
+  const internetMessages = {
+    0: 'Sin Internet: la prueba o fuente indica que la función principal se pierde.',
+    1: 'Sin Internet: solo quedan funciones básicas.',
+    2: 'Sin Internet: se pierde parte de las funciones principales.',
+    3: 'Sin Internet: se conserva casi toda la función esencial.',
+    4: 'Sin Internet: conserva sus funciones principales. Los extras conectados se valoran por separado.',
+  };
+  $('internet-finding').textContent = internet?.source_ref && internetMessages[internet.value]
+    ? internetMessages[internet.value]
+    : 'Sin Internet: pendiente de comprobar. Prueba las funciones principales con la red local activa y sin acceso a Internet.';
+  const alarms = current.filter(row => row.value === '0' && row.source_ref?.trim())
+    .map(evidence => {
+      const item = rubric.find(criterion => criterion.code === evidence.criterion);
+      if (!item) return null;
+      const entry = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = `Alarma · ${item.name}`;
+      const detail = document.createElement('p');
+      detail.textContent = evidence.note || item.levels[0];
+      const source = safeLink(evidence.source_ref);
+      source.textContent = evidence.source_ref;
+      entry.append(title, detail, source);
+      return entry;
+    }).filter(Boolean);
+  const candidate = currentStudy?.proposals?.find(row => row.criterion === 'CF1' && row.status === 'pending');
+  if ((!internet || internet.value === 'NE') && candidate?.value !== 'NE' && candidate
+      && (candidate.verified || currentStudy.model === 'ficha-capitulo-5')) {
+    const origin = currentStudy.model === 'ficha-capitulo-5' ? 'Ficha del capítulo 5' : 'Hallazgo documental provisional';
+    $('internet-finding').textContent = `${origin} · ${internetMessages[candidate.value]}`;
+    if (candidate.value === '0') {
+      const entry = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = currentStudy.model === 'ficha-capitulo-5' ? 'Alarma según la ficha' : 'Alarma provisional';
+      entry.append(title, document.createTextNode(` · ${candidate.justification} `), safeLink(candidate.source_url));
+      alarms.push(entry);
+    }
+  }
+  $('study-alarms').replaceChildren(...alarms);
+  $('findings-empty').textContent = alarms.length ? '' : 'No hay incumplimientos confirmados con evidencia.';
+  $('study-findings').hidden = false;
+}
+
+// Pide al servidor el perfil MRPS-IoT del dispositivo y lo muestra en el estudio detallado.
+async function showEvaluation(request, id = $('deviceId').value, message = '') {
+  if ($('deviceId').value !== id) return;
+  const revision = ++evaluationRevision;
+  try {
+    if (request) await request();
+    const result = await supportRequest(`/api/devices/${id}`);
+    if (revision !== evaluationRevision || $('deviceId').value !== id) return;
+    const evaluation = result.evaluation ?? result;
+    const dimensions = Object.values(evaluation.dimensions);
+    const evaluated = dimensions.reduce((total, item) => total + item.evaluated, 0);
+    const criteria = dimensions.reduce((total, item) => total + item.total, 0);
+    $('score').textContent = evaluation.score_100 === null ? 'Sin puntuación' : `${evaluation.score_100} / 100`;
+    $('score-label').textContent = evaluation.score_100 === null
+      ? (evaluation.simulated ? 'La ficha de este equipo no tiene niveles.' : 'Registra evidencia para empezar.')
+      : evaluation.label + (evaluation.simulated ? ' · Niveles de la ficha del capítulo 5' : '');
+    $('coverage').textContent = `${evaluation.evidence_coverage_percent} %`;
+    $('coverage-bar').value = evaluation.evidence_coverage_percent;
+    $('coverage-count').textContent = evaluation.simulated
+      ? `${evaluated} de ${criteria} criterios con nivel en la ficha del capítulo 5`
+      : `${evaluated} de ${criteria} criterios con evidencia puntuable`;
+    $('provisional').hidden = !evaluation.provisional;
+    $('dimensions').replaceChildren(...dimensions.map(item => breakdownCard(item, 'dimension')));
+    $('scenarios').replaceChildren(...Object.entries(evaluation.scenarios).map(([code,item]) =>
+      breakdownCard(item, 'scenario', `${code}. ${item.name}`)));
+    const totals = renderCriteria(result);
+    $('study-device').textContent = deviceNames.get(id) ?? 'Dispositivo';
+    $('study-summary').textContent = evaluated === 0
+      ? 'Todavía no sabemos qué cumple este equipo. Los 20 criterios están pendientes de evidencia.'
+      : `Cumple ${totals.yes} · Cumple en parte ${totals.partial} · No cumple ${totals.no} · Falta evidencia en ${totals.unknown}.`;
+    $('study-count').textContent = `${evaluated} de ${criteria} comprobados`;
+    renderFindings(result);
+    renderSheet(id);
+    $('study-heading').hidden = false;
+    $('evaluation-dashboard').hidden = false;
+    $('result').textContent = [message]
+      .filter(Boolean).join(' ');
+  } catch (error) {
+    if (revision === evaluationRevision) $('result').textContent = error.message;
+  }
+}
+
+$('criterion').addEventListener('change', showCriterion);
+$('value').addEventListener('change', showLevel);
+$('evaluation-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const id = $('deviceId').value;
+  if (!id) return;
+  const button = $('save-evidence');
+  button.disabled = true;
+  try {
+    await showEvaluation(() => supportRequest(`/api/devices/${id}/evidence`, 'POST', {
+      criterion: $('criterion').value, value: $('value').value, source_ref: $('evidence-source').value.trim(),
+      note: $('evidence-note').value.trim() || null,
+    }), id, 'Evidencia guardada.');
+  } finally {
+    button.disabled = false;
+  }
+});
+const supportLabels = {
+  active: 'Fecha a más de 90 días',
+  ending: 'Alerta · fin próximo',
+  ended: 'Alerta · soporte finalizado',
+  unknown: 'Fecha desconocida',
+};
+
+let supportRecords = [];
+
+// Llamada a la API: devuelve el JSON o lanza un error con el mensaje del servidor.
+async function supportRequest(url, method = 'GET', body) {
+  const options = {method};
+  if (body) {
+    options.headers = {'Content-Type': 'application/json'};
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(url, options);
+  const result = await response.json();
+  if (!response.ok) {
+    const message = typeof result.detail === 'string' ? result.detail : 'Revisa los datos introducidos.';
+    throw new Error(message);
+  }
+  return result;
+}
+
+// Rellena el formulario de soporte con los datos del dispositivo elegido.
+function fillSupportForm() {
+  const record = supportRecords.find(item => item.device_id === Number($('support-device').value));
+  $('support-date').value = record?.end_date ?? '';
+  $('support-source').value = record?.source_ref ?? '';
+}
+
+// Tabla genérica para el seguimiento del soporte y su historial.
+function supportTable(id, entries) {
+  const rows = entries.map(fields => {
+    const row = document.createElement('tr');
+    for (const field of fields) row.insertCell().textContent = field ?? '—';
+    return row;
+  });
+  $(id).replaceChildren(...rows);
+}
+
+// Muestra el estado del soporte de cada dispositivo y el historial de cambios.
+function renderSupport(data) {
+  const currentIds = new Set(visibleDevices().map(device => device.id));
+  supportRecords = data.records.filter(record => currentIds.has(record.device_id));
+  const selector = $('support-device');
+  const previous = selector.value;
+  const options = supportRecords.map(record => {
+    const label = [record.manufacturer, record.model ?? record.hostname].filter(Boolean).join(' ');
+    const suffix = record.simulated ? ' · caso del capítulo 5' : '';
+    return new Option(`#${record.device_id} ${label}${suffix}`, record.device_id);
+  });
+  selector.replaceChildren(new Option('Selecciona un dispositivo', ''), ...options);
+  selector.value = options.some(option => option.value === previous) ? previous : '';
+  fillSupportForm();
+  supportTable('support-records', supportRecords.map((record, index) => [
+    options[index].text, supportLabels[record.status] ?? 'Sin evidencia',
+    record.end_date, record.source_ref, record.checked_on,
+  ]));
+  supportTable('support-events', data.events.filter(event => currentIds.has(event.device_id)).map(event => [
+    `#${event.device_id} ${event.model ?? ''}`,
+    supportLabels[event.status], event.end_date, event.source_ref, event.detected_at,
+  ]));
+}
+
+// Ejecuta una acción de soporte (guardar, consultar fuente oficial, revisar) y refresca el panel.
+async function runSupportAction(action, success = '') {
+  try {
+    renderSupport(await action());
+    $('support-message').textContent = success;
+  } catch (error) {
+    $('support-message').textContent = `No se pudo completar la operación. ${error.message}`;
+  }
+}
+
+$('support-device').addEventListener('change', fillSupportForm);
+$('support-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const id = $('support-device').value;
+  const date = $('support-date').value || null;
+  const source = $('support-source').value;
+  await runSupportAction(() => supportRequest(`/api/devices/${id}/support`, 'PUT', {
+    end_date: date, source_ref: source,
+  }), 'Evidencia guardada.');
+});
+$('support-review').addEventListener('click', () =>
+  runSupportAction(() => supportRequest('/api/support/review', 'POST'), 'Revisión completada.'));
+$('support-official').addEventListener('click', async () => {
+  const id = $('support-device').value;
+  if (!id) return;
+  $('support-message').textContent = 'Consultando la fuente oficial…';
+  await runSupportAction(() => supportRequest(`/api/devices/${id}/support/official`, 'POST'),
+    'Evidencia oficial actualizada.');
+});
+const agentStatusLabels = {pending: 'Pendiente', accepted: 'Aceptada', rejected: 'Rechazada'};
+// Crea un enlace solo si la URL es http(s); evita enlaces peligrosos en el contenido externo.
+function safeLink(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return document.createTextNode(url ?? '—');
+  let parsed;
+  try { parsed = new URL(url); } catch { return document.createTextNode(url); }
+  const link = document.createElement('a');
+  link.href = parsed.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+  link.textContent = parsed.hostname;
+  return link;
+}
+// Especificaciones del estudio en texto legible (en lugar del JSON en bruto).
+function specsText(specs) {
+  const yes = {si: 'sí', no: 'no', parcial: 'en parte', desconocido: 'desconocido'};
+  // Une una lista en un texto separado por comas, o indica «no encontrado» si está vacía.
+  const list = value => Array.isArray(value) && value.length ? value.join(', ') : 'no encontrado';
+  const lines = [
+    `· Control local: ${yes[specs.control_local] ?? '—'} · Necesita la nube: ${yes[specs.requiere_nube] ?? '—'} · Necesita cuenta: ${yes[specs.requiere_cuenta] ?? '—'}`,
+    `· Fin de soporte publicado: ${specs.fin_de_soporte ?? 'no encontrado'}`,
+    `· Protocolos: ${list(specs.protocolos)}`,
+    `· Actualización: ${specs.mecanismo_actualizacion || 'no encontrado'}`,
+    `· Firmware alternativo: ${list(specs.firmware_alternativo)}`,
+  ];
+  const functions = specs.funciones ?? [];
+  lines.push(`· Funciones (${functions.length}):`);
+  for (const f of functions) {
+    lines.push(`    - ${f.nombre} (${f.tipo}) · sin Internet: ${yes[f.sin_internet] ?? f.sin_internet} · ${f.fuente ?? 'sin fuente'}`);
+  }
+  const sources = specs.fuentes ?? [];
+  lines.push(`· Fuentes consultadas (${sources.length}):`, ...sources.map(url => `    - ${url}`));
+  return lines;
+}
+// Muestra el último estudio de Claude: especificaciones y propuestas con sus botones Aceptar y Rechazar.
+function renderAgent(run) {
+  $('agent-support-date').disabled = !run || run.model === 'ficha-capitulo-5';
+  if (!run || !run.proposals || run.proposals.length === 0) {
+    $('agent-specs').textContent = run?.message ?? 'Sin análisis.';
+    $('agent-proposals').replaceChildren();
+    return;
+  }
+  const { _identity, ...specs } = run.specs ?? {};
+  $('agent-specs').textContent = [
+    `Modelo: ${run.model} · Identificado como: ${run.identified_as ?? '—'}`,
+    `Búsquedas web: ${run.web_searches} · Tokens: ${run.input_tokens} de entrada / ${run.output_tokens} de salida`,
+    '', 'Especificaciones extraídas:', ...specsText(specs),
+  ].join('\n');
+  const id = $('deviceId').value;
+  const rows = run.proposals.map(p => {
+    const row = document.createElement('tr');
+    for (const field of [p.criterion, p.proposed_value, p.value, p.verified ? 'Sí' : 'No']) row.insertCell().textContent = field;
+    row.insertCell().append(safeLink(p.source_url));
+    row.insertCell().textContent = [p.justification, p.note].filter(Boolean).join(' · ');
+    row.insertCell().textContent = agentStatusLabels[p.status] ?? p.status;
+    const actions = row.insertCell();
+    if (p.status === 'pending' && run.model !== 'ficha-capitulo-5') {
+      for (const [label, decision] of [['Aceptar', 'accept'], ['Rechazar', 'reject']]) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.textContent = label;
+        button.addEventListener('click', async () => {
+          try {
+            const result = await supportRequest(`/api/agent/proposals/${p.id}/${decision}`, 'POST');
+            if ($('deviceId').value === id) await loadAgent();
+            showEvaluation(async () => result, id);
+          } catch (error) { $('agent-status').textContent = error.message; }
+        });
+        actions.append(button);
+      }
+    }
+    return row;
+  });
+  $('agent-proposals').replaceChildren(...rows);
+}
+// Carga el último estudio guardado del dispositivo.
+async function loadAgent() {
+  const id = $('deviceId').value;
+  if (!id) return;
+  try {
+    const run = await supportRequest(`/api/devices/${id}/agent`);
+    if ($('deviceId').value === id) {
+      renderAgent(run);
+      if (currentStudy?.id === run.id) currentStudy = run;
+    }
+  }
+  catch (error) { $('agent-status').textContent = error.message; }
+}
+// Lista las funciones principales y secundarias del dispositivo y si funcionan sin Internet.
+function renderFunctions(run) {
+  const functions = run.specs?.funciones ?? [];
+  const labels = {si:'Funciona sin Internet', no:'Requiere Internet',
+    parcial:'Funciona en parte sin Internet', desconocido:'Sin Internet: por comprobar'};
+  for (const kind of ['principal', 'secundaria']) {
+    const rows = functions.filter(item => item.tipo === kind).map(item => {
+      const row = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = item.nombre;
+      const detail = document.createElement('div');
+      detail.textContent = labels[item.sin_internet];
+      row.append(name, detail, safeLink(item.fuente));
+      if (item.cita) {
+        const quote = document.createElement('q');
+        quote.textContent = item.cita;
+        row.append(document.createElement('br'), quote);
+      }
+      return row;
+    });
+    $('functions-' + kind).replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement('li'), {
+      textContent: 'Sin funciones documentadas.'
+    })]));
+  }
+  $('functional-groups').hidden = !functions.length;
+}
+// Lanza el estudio (Claude o ficha del capítulo 5) y marca el dispositivo como «en estudio» mientras dura.
+async function investigate(id, selection, reuse) {
+  if (!id || $('refresh-study').disabled) return;
+  $('refresh-study').disabled = true;
+  $('research-status').textContent = 'Buscando las funciones del dispositivo y sus evidencias…';
+  studiesRunning.add(id);
+  try {
+    const run = await supportRequest(`/api/devices/${id}/agent?reuse=${reuse}`, 'POST');
+    if (selection !== selectionRevision) return;
+    currentStudy = run;
+    renderAgent(run);
+    renderFunctions(run);
+    $('research-status').textContent = run.model === 'ficha-capitulo-5'
+      ? 'Ficha del caso en el capítulo 5 de la memoria.'
+      : run.specs?.funciones?.length
+        ? 'Estudio documental de Claude. Los resultados provisionales necesitan revisión antes de puntuar.'
+        : 'Claude no encontró evidencia suficiente sobre las funciones de este modelo.';
+    await showEvaluation();
+    studyErrors.delete(id);
+  } catch (error) {
+    studyErrors.set(id, error.message);
+    if (selection === selectionRevision) {
+      $('research-status').textContent = error.message;
+      renderSheet(id);
+    }
+  } finally {
+    studiesRunning.delete(id);
+    if (selection === selectionRevision) $('refresh-study').disabled = false;
+    if (selectedDeviceId === id) renderSheet(id);
+  }
+}
+$('refresh-study').addEventListener('click', () => investigate($('deviceId').value, selectionRevision, false));
+const alertKinds = {support_ending: 'Fin de soporte próximo', support_ended: 'Soporte finalizado',
+  support_changed: 'Cambio de fecha', new_cve: 'Vulnerabilidad nueva', evidence_changed: 'Cambio de evidencia'};
+// Pinta la tabla de alertas y el contador de no leídas.
+function renderAlerts(data) {
+  $('alerts-unread').textContent = data.unread ? String(data.unread) : '';
+  $('home-alerts-count').textContent = data.unread ? String(data.unread) : '';
+  const rows = data.alerts.map(a => {
+    const row = document.createElement('tr');
+    if (!a.read_at) row.className = 'unread';
+    row.insertCell().textContent = a.created_at.replace('T', ' ').slice(0, 16);
+    row.insertCell().textContent = alertKinds[a.kind] ?? a.kind;
+    row.insertCell().textContent = [a.title, a.detail].filter(Boolean).join(' — ');
+    row.insertCell().append(safeLink(a.source_ref));
+    row.insertCell().textContent = a.emailed_at ? 'Enviada' : (data.email ? 'Pendiente' : '—');
+    const cell = row.insertCell();
+    if (!a.read_at) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = 'Leída';
+      button.addEventListener('click', async () => renderAlerts(await supportRequest(`/api/alerts/${a.id}/read`, 'POST')));
+      cell.append(button);
+    }
+    return row;
+  });
+  $('alerts-list').replaceChildren(...rows);
+}
+// Carga las alertas desde el servidor.
+async function loadAlerts() {
+  try { renderAlerts(await supportRequest('/api/alerts')); }
+  catch (error) { $('alerts-message').textContent = error.message; }
+}
+$('alerts-check').addEventListener('click', async () => {
+  $('alerts-message').textContent = 'Revisando el soporte y la NVD… puede tardar si hay muchos dispositivos.';
+  try {
+    const data = await supportRequest('/api/alerts/check', 'POST');
+    renderAlerts(data);
+    $('alerts-message').textContent = `Revisión completada. CVE nuevos: ${data.new_cves}. Alertas enviadas por correo: ${data.emailed}.`
+      + (data.email_error ? ` Error de correo: ${data.email_error}.` : '');
+  } catch (error) { $('alerts-message').textContent = error.message; }
+});
+$('alerts-read').addEventListener('click', async () => renderAlerts(await supportRequest('/api/alerts/read', 'POST')));
+$('alerts-test-email').addEventListener('click', async () => {
+  try { await supportRequest('/api/alerts/test-email', 'POST'); $('alerts-message').textContent = 'Correo de prueba enviado.'; }
+  catch (error) { $('alerts-message').textContent = error.message; }
+});
+$('agent-support-date').addEventListener('click', async () => {
+  const id = $('deviceId').value;
+  if (!id) return;
+  try {
+    renderSupport(await supportRequest(`/api/devices/${id}/agent/support-date`, 'POST'));
+    $('agent-status').textContent = 'Fecha incorporada al seguimiento del fin de soporte.';
+    if (!$("alerts-panel").hidden) loadAlerts();
+  } catch (error) { $('agent-status').textContent = error.message; }
+});
+setInterval(() => {
+  if (!$('alerts-panel').hidden) loadAlerts();
+}, 300000);
+
+// Evaluación de referencia: niveles manuales para medir el acuerdo con el agente.
+// Muestra la definición del criterio en el formulario de referencia.
+function referenceCriterion() {
+  const criterion = rubric.find(item => item.code === $('reference-criterion').value);
+  if (!criterion) return;
+  $('reference-definition').textContent = `${criterion.definition} Evidencias: ${criterion.evidence}`;
+  $('reference-value').replaceChildren(new Option('NE · Evidencia insuficiente', 'NE'),
+    ...criterion.levels.map((_, level) => new Option(`Nivel ${level}`, level)));
+  referenceLevel();
+}
+// Explica el nivel elegido en el formulario de referencia.
+function referenceLevel() {
+  const criterion = rubric.find(item => item.code === $('reference-criterion').value);
+  const value = $('reference-value').value;
+  $('reference-level').textContent = value === 'NE' ? 'Usa NE cuando falte evidencia para asignar un nivel.'
+    : criterion?.levels[Number(value)] ?? '';
+  $('reference-source').required = value !== 'NE';
+}
+// Lista los niveles de referencia registrados y si se hicieron antes del agente.
+function renderReference(data) {
+  $('reference-blind').textContent = data.agent_studied
+    ? 'Claude ya ha estudiado este dispositivo: los niveles que guardes ahora quedarán marcados como posteriores al agente.'
+    : 'Claude aún no ha estudiado este dispositivo: tu evaluación es independiente.';
+  const rows = data.levels.map(level => {
+    const row = document.createElement('tr');
+    row.insertCell().textContent = level.criterion;
+    row.insertCell().textContent = level.value;
+    row.insertCell().append(safeLink(level.source_ref));
+    row.insertCell().textContent = level.before_agent ? 'Sí' : 'No';
+    return row;
+  });
+  $('reference-levels').replaceChildren(...rows);
+  $('reference-status').textContent = `${data.levels.length} de ${rubric.length} criterios valorados.`;
+  // El agente solo se lanza desde aquí cuando la referencia está completa, para que sea ciega.
+  const complete = rubric.length > 0 && data.levels.length >= rubric.length;
+  $('reference-study').disabled = !complete && !data.agent_studied;
+  $('reference-study').textContent = data.agent_studied ? 'Ver el estudio de Claude' : 'Analizar con Claude';
+  $('reference-study-hint').textContent = data.agent_studied
+    ? 'Claude ya estudió este dispositivo. Revisa sus propuestas en su ficha.'
+    : complete ? 'Tu evaluación está completa: ya puedes lanzar el agente.'
+    : 'Se activa cuando hayas valorado los 20 criterios.';
+}
+// Carga la evaluación de referencia del dispositivo elegido.
+async function loadReference() {
+  const id = $('reference-device').value;
+  $('reference-levels').replaceChildren();
+  $('reference-blind').textContent = '';
+  $('reference-study').disabled = true;
+  if (!id) return;
+  try {
+    const data = await supportRequest(`/api/devices/${id}/reference`);
+    if ($('reference-device').value === id) renderReference(data);
+  } catch (error) { $('reference-status').textContent = error.message; }
+}
+// Rellena el desplegable de dispositivos de la evaluación de referencia (sin los casos del capítulo 5).
+async function loadReferenceDevices(selected = $('reference-device').value) {
+  try {
+    const devices = (await supportRequest('/api/devices')).filter(device => {
+      try { return JSON.parse(device.raw_identity)?.properties?.simulated !== 'true'; } catch { return true; }
+    });
+    $('reference-device').replaceChildren(new Option('Selecciona un dispositivo', ''), ...devices.map(device =>
+      new Option(`#${device.id} ${[device.manufacturer, device.model].filter(Boolean).join(' ') || 'Sin identificar'}`, device.id)));
+    $('reference-device').value = devices.some(device => String(device.id) === String(selected)) ? selected : '';
+    $('reference-criterion').replaceChildren(...rubric.map(item => new Option(`${item.code} · ${item.name}`, item.code)));
+    referenceCriterion();
+    await loadReference();
+  } catch (error) { $('reference-status').textContent = error.message; }
+}
+$('reference-details').addEventListener('toggle', event => { if (event.target.open) loadReferenceDevices(); });
+$('reference-device').addEventListener('change', loadReference);
+// Lleva el dispositivo a «Mis dispositivos» y abre su ficha, lo que lanza (o muestra) el estudio de Claude.
+$('reference-study').addEventListener('click', async () => {
+  const id = $('reference-device').value;
+  if (!id) return;
+  try {
+    manualDevice = await supportRequest(`/api/devices/${id}`);
+    await renderInventory();
+    selectDevice(id, true);
+  } catch (error) { $('reference-status').textContent = error.message; }
+});
+$('reference-criterion').addEventListener('change', referenceCriterion);
+$('reference-value').addEventListener('change', referenceLevel);
+$('reference-add').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    const result = await supportRequest('/api/devices/manual', 'POST', {
+      manufacturer: $('reference-manufacturer').value.trim(), model: $('reference-model').value.trim(),
+    });
+    event.target.reset();
+    await loadReferenceDevices(String(result.id));
+  } catch (error) { $('reference-status').textContent = error.message; }
+});
+$('reference-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const id = $('reference-device').value;
+  try {
+    const data = await supportRequest(`/api/devices/${id}/reference`, 'PUT', {
+      criterion: $('reference-criterion').value, value: $('reference-value').value,
+      source_ref: $('reference-source').value.trim() || null, note: $('reference-note').value.trim() || null,
+    });
+    $('reference-source').value = '';
+    $('reference-note').value = '';
+    const select = $('reference-criterion');
+    if (select.selectedIndex < select.options.length - 1) { select.selectedIndex++; referenceCriterion(); }
+    if ($('reference-device').value === id) renderReference(data);
+  } catch (error) { $('reference-status').textContent = error.message; }
+});
+$('reference-compare').addEventListener('click', async () => {
+  try {
+    const data = await supportRequest(`/api/reference/agreement?blind_only=${$('reference-blind-only').checked}`);
+    // Muestra un porcentaje con el símbolo %, o una raya si no hay dato.
+    const percent = value => value === null ? '—' : `${value} %`;
+    const metrics = [
+      ['Dispositivos comparados', data.devices], ['Criterios comparados', data.compared],
+      ['Cobertura del agente', percent(data.agent_coverage)], ['Acuerdo exacto', percent(data.exact)],
+      ['Acuerdo con una diferencia máxima de un nivel', percent(data.within_one)],
+      ['Kappa ponderada (cuadrática)', data.weighted_kappa ?? '—'],
+      ['Niveles del agente donde la referencia es NE', data.unsupported_levels],
+      ['Propuestas descartadas por la validación', data.discarded_by_source],
+      ['Niveles de referencia registrados después del agente', data.not_blind],
+      ['Búsquedas web por dispositivo (media)', data.mean_web_searches ?? '—'],
+      ['Tokens por dispositivo (media)', data.mean_input_tokens === null ? '—'
+        : `${data.mean_input_tokens} de entrada / ${data.mean_output_tokens} de salida`],
+    ];
+    $('reference-metrics').replaceChildren(...metrics.flatMap(([label, value]) => {
+      const term = document.createElement('dt'); term.textContent = label;
+      const detail = document.createElement('dd'); detail.textContent = value;
+      return [term, detail];
+    }));
+    supportTable('reference-per-criterion', data.per_criterion.map(item => [item.criterion, item.exact, item.compared]));
+    $('reference-disagreements').replaceChildren(...data.disagreements.map(item => {
+      const row = document.createElement('tr');
+      for (const field of [item.device, item.criterion, item.reference, item.agent]) row.insertCell().textContent = field;
+      row.insertCell().append(safeLink(item.source_url));
+      return row;
+    }));
+    $('reference-metrics').hidden = false;
+    $('reference-tables').hidden = false;
+    $('reference-status').textContent = data.compared ? 'Acuerdo calculado con el último estudio de Claude de cada dispositivo.'
+      : 'Todavía no hay dispositivos con evaluación de referencia y estudio de Claude.';
+  } catch (error) { $('reference-status').textContent = error.message; }
+});
+
+// ---------------------------------------------------------------------------
+// Vista rápida: tarjetas de dispositivo y ficha con las dimensiones afectadas.
+// ---------------------------------------------------------------------------
+const typeLabels = {'smart-lighting': 'Iluminación', thermostat: 'Termostato', camera: 'Cámara', alarm: 'Alarma',
+  'smart-home-hub': 'Concentrador domótico', 'smart-plug-relay': 'Enchufe o relé', speaker: 'Altavoz',
+  printer: 'Impresora', 'smart-home': 'Hogar inteligente', 'matter-device': 'Dispositivo Matter',
+  'consumer-electronics': 'Electrónica de consumo'};
+const statusLabels = {afectada: 'Afectada', parcial: 'Afectada en parte', bien: 'Sin problemas', sin_datos: 'Sin información'};
+const overviews = new Map();
+const studyErrors = new Map();
+const studiesRunning = new Set();
+// Muestra una fecha AAAA-MM-DD en formato día/mes/año.
+const fmtDate = value => value ? value.split('-').reverse().join('/') : '';
+// Etiqueta de color con el estado del soporte (vigente, próximo a terminar, finalizado…).
+function supportPill(support) {
+  const pill = document.createElement('span');
+  const date = fmtDate(support.end_date);
+  const text = {
+    ended: `Soporte finalizado (${date})`, ending: `El soporte termina el ${date}`,
+    active: `Con soporte hasta el ${date}`, unknown: 'Fin de soporte no publicado', sin_registro: 'Soporte sin consultar',
+  };
+  pill.className = `pill support-${support.status}`;
+  pill.textContent = text[support.status] ?? 'Soporte sin consultar';
+  return pill;
+}
+// Frase resumen de la ficha: dimensiones afectadas, sin información o «en estudio».
+function verdict(ov) {
+  const {afectada, parcial, sin_datos} = ov.counts;
+  if (sin_datos === 5 && !ov.studied && studiesRunning.has(String(ov.id))) return 'Estudiando el dispositivo con Claude…';
+  if (sin_datos === 5) return ov.studied ? 'No se encontró información suficiente para evaluarlo.' : 'Todavía no se ha estudiado.';
+  if (afectada + parcial === 0) return 'Ninguna dimensión afectada con la información disponible.';
+  const parts = [];
+  if (afectada) parts.push(`${afectada} ${afectada === 1 ? 'dimensión afectada' : 'dimensiones afectadas'}`);
+  if (parcial) parts.push(`${parcial} afectada${parcial === 1 ? '' : 's'} en parte`);
+  return parts.join(' y ');
+}
+// Nombre que se muestra: modelo, fabricante o IP.
+function deviceName(ov) {
+  return ov.model || ov.manufacturer || ov.ip || 'Equipo sin identificar';
+}
+// Muestra un número con el formato español (coma decimal).
+const fmtNumber = value => Number(value).toLocaleString('es-ES', {maximumFractionDigits: 1});
+// Rellena una tarjeta de dispositivo con su resumen.
+function fillCard(button, ov) {
+  const dots = document.createElement('span');
+  dots.className = 'dots';
+  for (const dim of ov.dimensions) {
+    const dot = document.createElement('span');
+    dot.className = `dot ${dim.status}`;
+    dot.title = `${dim.name}: ${statusLabels[dim.status]}`;
+    dot.setAttribute('aria-label', dot.title);
+    dot.setAttribute('role', 'img');
+    dots.append(dot);
+  }
+  const title = document.createElement('strong');
+  title.textContent = deviceName(ov);
+  const detail = document.createElement('small');
+  detail.textContent = [ov.model ? ov.manufacturer : null, typeLabels[ov.device_type], ov.ip, ov.simulated ? 'Caso del capítulo 5' : null]
+    .filter(Boolean).join(' · ');
+  const summary = document.createElement('span');
+  summary.className = 'card-verdict';
+  summary.textContent = verdict(ov);
+  button.replaceChildren(title, detail, supportPill(ov.support), dots, summary);
+}
+// Pide el resumen de un dispositivo y rellena su tarjeta.
+async function loadCard(button, id) {
+  try {
+    const ov = await supportRequest(`/api/devices/${id}/overview`);
+    overviews.set(id, ov);
+    if (button.isConnected) fillCard(button, ov);
+  } catch { /* la tarjeta conserva los datos básicos */ }
+}
+// Tarjeta de una dimensión afectada, explicada en lenguaje sencillo y con los criterios que fallan.
+function dimensionCard(dim) {
+  const card = document.createElement('article');
+  card.className = `dim-card ${dim.status}`;
+  const head = document.createElement('div');
+  head.className = 'dim-head';
+  const name = document.createElement('h3');
+  name.textContent = dim.name;
+  const badge = document.createElement('span');
+  badge.className = `pill ${dim.status}`;
+  badge.textContent = statusLabels[dim.status];
+  head.append(name, badge);
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  bar.setAttribute('role', 'img');
+  bar.setAttribute('aria-label', `${fmtNumber(dim.score_100)} sobre 100`);
+  const fill = document.createElement('span');
+  fill.style.width = `${dim.score_100}%`;
+  bar.append(fill);
+  const score = document.createElement('small');
+  score.className = 'muted';
+  score.textContent = `${fmtNumber(dim.score_100)} / 100 · ${dim.evaluated} de ${dim.total} criterios con información`;
+  const meaning = document.createElement('p');
+  meaning.textContent = dim.meaning;
+  const list = document.createElement('ul');
+  for (const weak of dim.weak) {
+    const item = document.createElement('li');
+    item.title = weak.level;
+    item.textContent = `${weak.name}: nivel ${weak.value} de 4`;
+    list.append(item);
+  }
+  card.append(head, bar, score, meaning);
+  if (dim.weak.length) card.append(list);
+  return card;
+}
+// Grupo de etiquetas con las dimensiones sin problemas o sin información.
+function chipGroup(label, dims, status) {
+  if (!dims.length) return null;
+  const group = document.createElement('p');
+  const strong = document.createElement('strong');
+  strong.textContent = `${label}: `;
+  group.append(strong);
+  for (const dim of dims) {
+    const chip = document.createElement('span');
+    chip.className = `pill ${status}`;
+    chip.textContent = dim.name;
+    group.append(chip, ' ');
+  }
+  return group;
+}
+// Ficha de la vista rápida: solo las dimensiones afectadas y, si procede, el aviso de estudio en curso o fallido.
+async function renderSheet(id, loading = false) {
+  if (!id) { $('device-sheet').hidden = true; return; }
+  $('device-sheet').hidden = false;
+  if (loading) {
+    $('sheet-title').textContent = deviceNames.get(id) ?? 'Dispositivo';
+    $('sheet-sub').textContent = '';
+    $('sheet-support').replaceChildren();
+    $('sheet-verdict').textContent = 'Estudiando el dispositivo…';
+    $('sheet-note').hidden = true;
+    $('sheet-affected').replaceChildren();
+    $('sheet-rest').replaceChildren();
+    return;
+  }
+  try {
+    const ov = await supportRequest(`/api/devices/${id}/overview`);
+    if (selectedDeviceId !== id) return;
+    overviews.set(id, ov);
+    const card = [...$('device-cards').children].find(button => button.dataset.id === id);
+    if (card) fillCard(card, ov);
+    $('sheet-title').textContent = deviceName(ov);
+    $('sheet-sub').textContent = [ov.model ? ov.manufacturer : null, typeLabels[ov.device_type], ov.ip,
+      ov.simulated ? 'Caso del capítulo 5 de la memoria (ejemplo)' : null]
+      .filter(Boolean).join(' · ');
+    $('sheet-support').replaceWith(Object.assign(supportPill(ov.support), {id: 'sheet-support'}));
+    $('sheet-verdict').textContent = verdict(ov);
+    const provisional = ov.dimensions.some(dim => dim.provisional);
+    const failed = !ov.studied && studyErrors.get(id);
+    const running = !ov.studied && studiesRunning.has(id);
+    $('sheet-note').hidden = !provisional && !failed && !running;
+    $('sheet-note').textContent = running
+      ? 'Claude está buscando la documentación pública de este modelo y proponiendo un nivel para cada criterio. Suele tardar entre 1 y 3 minutos; no cierres ni recargues la página.'
+      : failed
+      ? `No se pudo hacer el estudio automático: ${failed} Mientras tanto, puedes registrar evidencias a mano en el estudio detallado.`
+      : ov.study_model === 'ficha-capitulo-5'
+        ? 'Ejemplo: los niveles proceden de la ficha del caso en el capítulo 5, con fuentes anteriores al cese, y no se pueden aceptar como evidencia.'
+        : 'Resultado provisional: se basa en el estudio automático, que aún tienes que revisar en el estudio detallado.';
+    const order = {afectada: 0, parcial: 1};
+    const affected = ov.dimensions.filter(dim => dim.status in order)
+      .sort((a, b) => order[a.status] - order[b.status] || a.score_100 - b.score_100);
+    $('sheet-affected').replaceChildren(...affected.map(dimensionCard));
+    $('sheet-rest').replaceChildren(...[
+      chipGroup('Sin problemas', ov.dimensions.filter(dim => dim.status === 'bien'), 'bien'),
+      chipGroup('Sin información todavía', ov.dimensions.filter(dim => dim.status === 'sin_datos'), 'sin_datos'),
+    ].filter(Boolean));
+  } catch (error) {
+    $('sheet-verdict').textContent = error.message;
+  }
+}
+// Abre «Opciones avanzadas» y lleva al apartado indicado.
+function openAdvanced(target) {
+  $('advanced').open = true;
+  const element = $(target);
+  if (element) { element.scrollIntoView({behavior: 'smooth', block: 'start'}); element.focus?.({preventScroll: true}); }
+}
+$('add-toggle').addEventListener('click', () => {
+  const form = $('add-form');
+  form.hidden = !form.hidden;
+  $('add-toggle').setAttribute('aria-expanded', String(!form.hidden));
+  if (!form.hidden) $('manufacturer').focus();
+});
+$('sheet-details').addEventListener('click', () => openAdvanced('evaluation-title'));
+$('home-alerts').addEventListener('click', async () => {
+  $('alerts-panel').hidden = false;
+  openAdvanced('alerts-title');
+  await loadAlerts();
+});
+// Carga los ejemplos del modo de demostración, si los hay, para que aparezcan al abrir la página.
+async function loadExamples() {
+  try {
+    const devices = await supportRequest('/api/devices');
+    exampleDevices = devices.filter(device => device.source === 'ejemplo');
+    if (exampleDevices.length) await renderInventory();
+  } catch {}
+}
+loadAlerts();
+loadFramework();
+loadExamples();
+</script>
+</body>
+</html>
